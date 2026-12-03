@@ -1,174 +1,166 @@
-cat << 'EOF' > /scratch/anneduffels/integration_protocol/build_evidence_table.py
-import csv
-
-PADJ_CUTOFF = 0.05
-LFC_CUTOFF = 0.0
-
-def direction(val, padj, sig_flag=None, padj_cut=PADJ_CUTOFF, lfc_cut=LFC_CUTOFF):
-if val is None or val == "" or val == "NA":
-    return "NA", False
-try:
-    v = float(val)
-except ValueError:
-    return "AMBIG", False
-if padj is not None and padj != "" and padj != "NA":
-    try:
-        p = float(padj)
-        is_sig = (p < padj_cut) and (abs(v) > lfc_cut)
-    except ValueError:
-        is_sig = False
-elif sig_flag in ("TRUE", "True", "1"):
-    is_sig = True
-else:
-    is_sig = False
-if not is_sig:
-    return "NS", False
-return ("UP" if v > 0 else "DOWN"), is_sig
-
-prot_by_sym = {}
-with open("/scratch/anneduffels/integration_protocol/protein_results.tsv", newline="") as f:
-for row in csv.DictReader(f, delimiter="\t"):
-    sym = row.get("name", "")
-    if sym and sym not in prot_by_sym:
-        prot_by_sym[sym] = row
-
-rna_prot = {}
-with open("/scratch/anneduffels/integration_protocol/rna_protein_comparison.tsv", newline="") as f:
-for row in csv.DictReader(f, delimiter="\t"):
-    sym = row.get("name", "")
-    if sym and sym not in rna_prot:
-        rna_prot[sym] = row
-
-epi_rna = {}
-with open("/scratch/anneduffels/integration_protocol/epi_rna_comparison.tsv", newline="") as f:
-for row in csv.DictReader(f, delimiter="\t"):
-    sym = row.get("name", "")
-    if sym and sym not in epi_rna:
-        epi_rna[sym] = row
-
-tfoi_by_gene = {}
-with open("/scratch/anneduffels/integration_protocol/TFOI_results.tsv", newline="") as f:
-for row in csv.DictReader(f, delimiter="\t"):
-    g = row.get("gene_symbol", "")
-    if g:
-        tfoi_by_gene.setdefault(g, []).append(row)
-
-out_cols = [
-"gene_symbol", "gene_id",
-"rna_log2FC", "rna_padj", "rna_significant", "rna_direction",
-"protein_group", "protein_effect", "protein_qval", "protein_significant", "protein_direction",
-"tfoi_peak_count", "tfoi_min_distance_bp", "tfoi_max_qval",
-"epi_has_STAT5A", "epi_STAT5A_peaks", "epi_H3K27ac_peaks", "epi_H3K4me3_peaks",
-"rna_tested", "protein_measured", "epi_measured", "tfoi_measured",
-"evidence_pattern", "evidence_score"
+python3 -c '
+lines = [
+"import csv",
+"",
+"PADJ_CUTOFF = 0.05",
+"LFC_CUTOFF = 0.0",
+"",
+"def direction(val, padj, sig_flag=None, padj_cut=PADJ_CUTOFF, lfc_cut=LFC_CUTOFF):",
+"    if val is None or val == \"\" or val == \"NA\":",
+"        return \"NA\", False",
+"    try:",
+"        v = float(val)",
+"    except ValueError:",
+"        return \"AMBIG\", False",
+"    if padj is not None and padj != \"\" and padj != \"NA\":",
+"        try:",
+"            p = float(padj)",
+"            is_sig = (p < padj_cut) and (abs(v) > lfc_cut)",
+"        except ValueError:",
+"            is_sig = False",
+"    elif sig_flag in (\"TRUE\", \"True\", \"1\"):",
+"        is_sig = True",
+"    else:",
+"        is_sig = False",
+"    if not is_sig:",
+"        return \"NS\", False",
+"    return (\"UP\" if v > 0 else \"DOWN\"), is_sig",
+"",
+"prot_by_sym = {}",
+"with open(\"/scratch/anneduffels/integration_protocol/protein_results.tsv\", newline=\"\") as f:",
+"    for row in csv.DictReader(f, delimiter=\"\\t\"):",
+"        sym = row.get(\"name\", \"\")",
+"        if sym and sym not in prot_by_sym:",
+"            prot_by_sym[sym] = row",
+"",
+"rna_prot = {}",
+"with open(\"/scratch/anneduffels/integration_protocol/rna_protein_comparison.tsv\", newline=\"\") as f:",
+"    for row in csv.DictReader(f, delimiter=\"\\t\"):",
+"        sym = row.get(\"name\", \"\")",
+"        if sym and sym not in rna_prot:",
+"            rna_prot[sym] = row",
+"",
+"epi_rna = {}",
+"with open(\"/scratch/anneduffels/integration_protocol/epi_rna_comparison.tsv\", newline=\"\") as f:",
+"    for row in csv.DictReader(f, delimiter=\"\\t\"):",
+"        sym = row.get(\"name\", \"\")",
+"        if sym and sym not in epi_rna:",
+"            epi_rna[sym] = row",
+"",
+"tfoi_by_gene = {}",
+"with open(\"/scratch/anneduffels/integration_protocol/TFOI_results.tsv\", newline=\"\") as f:",
+"    for row in csv.DictReader(f, delimiter=\"\\t\"):",
+"        g = row.get(\"gene_symbol\", \"\")",
+"        if g:",
+"            tfoi_by_gene.setdefault(g, []).append(row)",
+"",
+"out_cols = [",
+"    \"gene_symbol\", \"gene_id\",",
+"    \"rna_log2FC\", \"rna_padj\", \"rna_significant\", \"rna_direction\",",
+"    \"protein_group\", \"protein_effect\", \"protein_qval\", \"protein_significant\", \"protein_direction\",",
+"    \"tfoi_peak_count\", \"tfoi_min_distance_bp\", \"tfoi_max_qval\",",
+"    \"epi_has_STAT5A\", \"epi_STAT5A_peaks\", \"epi_H3K27ac_peaks\", \"epi_H3K4me3_peaks\",",
+"    \"rna_tested\", \"protein_measured\", \"epi_measured\", \"tfoi_measured\",",
+"    \"evidence_pattern\", \"evidence_score\"",
+"]",
+"",
+"with open(\"/scratch/anneduffels/integration_protocol/rna_results.tsv\", newline=\"\") as fin, open(\"/scratch/anneduffels/integration_protocol/multiomics_evidence_table.tsv\", \"w\", newline=\"\") as fout:",
+"    writer = csv.DictWriter(fout, fieldnames=out_cols, delimiter=\"\\t\", lineterminator=\"\\n\")",
+"    writer.writeheader()",
+"    for r in csv.DictReader(fin, delimiter=\"\\t\"):",
+"        g = r[\"Gene\"]",
+"        rna_dir, rna_sig = direction(r.get(\"log2FC\"), r.get(\"padj\"))",
+"        p_row = prot_by_sym.get(g, {})",
+"        rp_row = rna_prot.get(g, {})",
+"        e_row = epi_rna.get(g, {})",
+"        t_rows = tfoi_by_gene.get(g, [])",
+"        p_eff = p_row.get(\"DMSO_drug_vs_DMSO_ratio\") or rp_row.get(\"DMSO_drug_vs_DMSO_ratio\") or \"NA\"",
+"        p_q = p_row.get(\"DMSO_drug_vs_DMSO_p.adj\") or rp_row.get(\"DMSO_drug_vs_DMSO_p.adj\") or \"NA\"",
+"        p_sig_flag = p_row.get(\"DMSO_drug_vs_DMSO_significant\") or rp_row.get(\"DMSO_drug_vs_DMSO_significant\")",
+"        prot_dir, prot_sig = direction(p_eff, p_q, p_sig_flag)",
+"        tfoi_sig = False",
+"        dists = []",
+"        qvals = []",
+"        for tr in t_rows:",
+"            try:",
+"                dists.append(int(float(tr[\"distance_bp\"])))",
+"            except (ValueError, KeyError):",
+"                pass",
+"            try:",
+"                qv = float(tr[\"qValue\"])",
+"                qvals.append(qv)",
+"                if qv > 1.3:",
+"                    tfoi_sig = True",
+"            except (ValueError, KeyError):",
+"                pass",
+"        epi_sig = False",
+"        if e_row.get(\"has_STAT5A\") in (\"TRUE\", \"True\") or (e_row.get(\"H3K27ac_peaks\") not in (None, \"\", \"NA\")) or (e_row.get(\"H3K4me3_peaks\") not in (None, \"\", \"NA\")):",
+"            try:",
+"                h27 = float(e_row.get(\"H3K27ac_log10sig\") or 0)",
+"                h4 = float(e_row.get(\"H3K4me3_log10sig\") or 0)",
+"                s5 = float(e_row.get(\"STAT5A_log10sig\") or 0)",
+"                if max(h27, h4, s5) > 1.3:",
+"                    epi_sig = True",
+"            except ValueError:",
+"                pass",
+"        sig_layers = []",
+"        if tfoi_sig:",
+"            sig_layers.append(\"TFOI\")",
+"        if epi_sig:",
+"            sig_layers.append(\"Epi\")",
+"        if rna_sig:",
+"            sig_layers.append(\"RNA\")",
+"        if prot_sig:",
+"            sig_layers.append(\"Protein\")",
+"        dirs_active = [d for d in (rna_dir, prot_dir) if d in (\"UP\", \"DOWN\")]",
+"        discordant = (\"UP\" in dirs_active and \"DOWN\" in dirs_active)",
+"        if discordant:",
+"            pattern = \"Discordant\"",
+"        elif len(sig_layers) == 0:",
+"            pattern = \"Insufficient\"",
+"        elif tfoi_sig and epi_sig and rna_sig and prot_sig:",
+"            pattern = \"TFOI + Epi + RNA + protein concordant\"",
+"        elif (tfoi_sig or epi_sig) and rna_sig and not prot_sig:",
+"            pattern = \"Epi/TFOI + RNA\"",
+"        elif rna_sig and prot_sig and not (tfoi_sig or epi_sig):",
+"            pattern = \"RNA + protein\"",
+"        elif rna_sig and len(sig_layers) == 1:",
+"            pattern = \"RNA only\"",
+"        elif prot_sig and len(sig_layers) == 1:",
+"            pattern = \"Protein only\"",
+"        else:",
+"            pattern = \"Mixed / Partial\"",
+"        score = (1 if epi_sig else 0) + (1 if tfoi_sig else 0) + (1 if rna_sig else 0) + (1 if prot_sig else 0)",
+"        if discordant:",
+"            score -= 1",
+"        elif len(dirs_active) == 2 and len(set(dirs_active)) == 1:",
+"            score += 1",
+"        writer.writerow({",
+"            \"gene_symbol\": g,",
+"            \"gene_id\": rp_row.get(\"gene_id\") or e_row.get(\"gene_id\") or \"NA\",",
+"            \"rna_log2FC\": r.get(\"log2FC\", \"NA\"),",
+"            \"rna_padj\": r.get(\"padj\", \"NA\"),",
+"            \"rna_significant\": \"TRUE\" if rna_sig else \"FALSE\",",
+"            \"rna_direction\": rna_dir,",
+"            \"protein_group\": p_row.get(\"ID\") or rp_row.get(\"ID\") or \"NA\",",
+"            \"protein_effect\": p_eff,",
+"            \"protein_qval\": p_q,",
+"            \"protein_significant\": \"TRUE\" if prot_sig else \"FALSE\",",
+"            \"protein_direction\": prot_dir,",
+"            \"tfoi_peak_count\": len(t_rows),",
+"            \"tfoi_min_distance_bp\": min(dists) if dists else \"NA\",",
+"            \"tfoi_max_qval\": max(qvals) if qvals else \"NA\",",
+"            \"epi_has_STAT5A\": e_row.get(\"has_STAT5A\", \"NA\"),",
+"            \"epi_STAT5A_peaks\": e_row.get(\"STAT5A_peaks\", \"NA\"),",
+"            \"epi_H3K27ac_peaks\": e_row.get(\"H3K27ac_peaks\", \"NA\"),",
+"            \"epi_H3K4me3_peaks\": e_row.get(\"H3K4me3_peaks\", \"NA\"),",
+"            \"rna_tested\": \"TRUE\",",
+"            \"protein_measured\": \"TRUE\" if (g in prot_by_sym or g in rna_prot) else \"FALSE\",",
+"            \"epi_measured\": \"TRUE\" if g in epi_rna else \"FALSE\",",
+"            \"tfoi_measured\": \"TRUE\" if len(t_rows) > 0 else \"FALSE\",",
+"            \"evidence_pattern\": pattern,",
+"            \"evidence_score\": score",
+"        })",
 ]
-
-with open("/scratch/anneduffels/integration_protocol/rna_results.tsv", newline="") as fin, \
- open("/scratch/anneduffels/integration_protocol/multiomics_evidence_table.tsv", "w", newline="") as fout:
-writer = csv.DictWriter(fout, fieldnames=out_cols, delimiter="\t", lineterminator="\n")
-writer.writeheader()
-for r in csv.DictReader(fin, delimiter="\t"):
-    g = r["Gene"]
-    rna_dir, rna_sig = direction(r.get("log2FC"), r.get("padj"))
-
-    p_row = prot_by_sym.get(g, {})
-    rp_row = rna_prot.get(g, {})
-    e_row = epi_rna.get(g, {})
-    t_rows = tfoi_by_gene.get(g, [])
-
-    p_eff = p_row.get("DMSO_drug_vs_DMSO_ratio") or rp_row.get("DMSO_drug_vs_DMSO_ratio") or "NA"
-    p_q = p_row.get("DMSO_drug_vs_DMSO_p.adj") or rp_row.get("DMSO_drug_vs_DMSO_p.adj") or "NA"
-    p_sig_flag = p_row.get("DMSO_drug_vs_DMSO_significant") or rp_row.get("DMSO_drug_vs_DMSO_significant")
-    prot_dir, prot_sig = direction(p_eff, p_q, p_sig_flag)
-
-    tfoi_sig = False
-    dists = []
-    qvals = []
-    for tr in t_rows:
-        try:
-            dists.append(int(float(tr["distance_bp"])))
-        except (ValueError, KeyError):
-            pass
-        try:
-            qv = float(tr["qValue"])
-            qvals.append(qv)
-            if qv > 1.3:
-                tfoi_sig = True
-        except (ValueError, KeyError):
-            pass
-
-    epi_sig = False
-    if e_row.get("has_STAT5A") in ("TRUE", "True") or (e_row.get("H3K27ac_peaks") not in (None, "", "NA")) or (e_row.get("H3K4me3_peaks") not in (None, "", "NA")):
-        try:
-            h27 = float(e_row.get("H3K27ac_log10sig") or 0)
-            h4 = float(e_row.get("H3K4me3_log10sig") or 0)
-            s5 = float(e_row.get("STAT5A_log10sig") or 0)
-            if max(h27, h4, s5) > 1.3:
-                epi_sig = True
-        except ValueError:
-            pass
-
-    sig_layers = []
-    if tfoi_sig:
-        sig_layers.append("TFOI")
-    if epi_sig:
-        sig_layers.append("Epi")
-    if rna_sig:
-        sig_layers.append("RNA")
-    if prot_sig:
-        sig_layers.append("Protein")
-
-    dirs_active = [d for d in (rna_dir, prot_dir) if d in ("UP", "DOWN")]
-    discordant = ("UP" in dirs_active and "DOWN" in dirs_active)
-
-    if discordant:
-        pattern = "Discordant"
-    elif len(sig_layers) == 0:
-        pattern = "Insufficient"
-    elif tfoi_sig and epi_sig and rna_sig and prot_sig:
-        pattern = "TFOI + Epi + RNA + protein concordant"
-    elif (tfoi_sig or epi_sig) and rna_sig and not prot_sig:
-        pattern = "Epi/TFOI + RNA"
-    elif rna_sig and prot_sig and not (tfoi_sig or epi_sig):
-        pattern = "RNA + protein"
-    elif rna_sig and len(sig_layers) == 1:
-        pattern = "RNA only"
-    elif prot_sig and len(sig_layers) == 1:
-        pattern = "Protein only"
-    else:
-        pattern = "Mixed / Partial"
-
-    score = (1 if epi_sig else 0) + (1 if tfoi_sig else 0) + (1 if rna_sig else 0) + (1 if prot_sig else 0)
-    if discordant:
-        score -= 1
-    elif len(dirs_active) == 2 and len(set(dirs_active)) == 1:
-        score += 1
-
-    writer.writerow({
-        "gene_symbol": g,
-        "gene_id": rp_row.get("gene_id") or e_row.get("gene_id") or "NA",
-        "rna_log2FC": r.get("log2FC", "NA"),
-        "rna_padj": r.get("padj", "NA"),
-        "rna_significant": "TRUE" if rna_sig else "FALSE",
-        "rna_direction": rna_dir,
-        "protein_group": p_row.get("ID") or rp_row.get("ID") or "NA",
-        "protein_effect": p_eff,
-        "protein_qval": p_q,
-        "protein_significant": "TRUE" if prot_sig else "FALSE",
-        "protein_direction": prot_dir,
-        "tfoi_peak_count": len(t_rows),
-        "tfoi_min_distance_bp": min(dists) if dists else "NA",
-        "tfoi_max_qval": max(qvals) if qvals else "NA",
-        "epi_has_STAT5A": e_row.get("has_STAT5A", "NA"),
-        "epi_STAT5A_peaks": e_row.get("STAT5A_peaks", "NA"),
-        "epi_H3K27ac_peaks": e_row.get("H3K27ac_peaks", "NA"),
-        "epi_H3K4me3_peaks": e_row.get("H3K4me3_peaks", "NA"),
-        "rna_tested": "TRUE",
-        "protein_measured": "TRUE" if (g in prot_by_sym or g in rna_prot) else "FALSE",
-        "epi_measured": "TRUE" if g in epi_rna else "FALSE",
-        "tfoi_measured": "TRUE" if len(t_rows) > 0 else "FALSE",
-        "evidence_pattern": pattern,
-        "evidence_score": score
-    })
-EOF
-python3 /scratch/anneduffels/integration_protocol/build_evidence_table.py
+open("/scratch/anneduffels/integration_protocol/build_evidence_table.py", "w").write("\n".join(lines) + "\n")
+' && python3 /scratch/anneduffels/integration_protocol/build_evidence_table.py
